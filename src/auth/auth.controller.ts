@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Req,
@@ -102,12 +103,14 @@ export class AuthController {
   }
 
   @Get('/pulse/:days')
-  async pulse(@Param('days') days: number): Promise<AccountEntity[]> {
+  async pulse(
+    @Param('days', ParseIntPipe) days: number,
+  ): Promise<AccountEntity[]> {
     return await this.authDataSource
       .getRepository(AccountEntity)
       .createQueryBuilder('auth')
       .select(['COUNT(*) AS accounts', 'COUNT(DISTINCT(last_ip)) AS IPs'])
-      .where('DATEDIFF(NOW(), last_login) < ' + days)
+      .where('DATEDIFF(NOW(), last_login) < :days', { days })
       .getRawMany();
   }
 }
