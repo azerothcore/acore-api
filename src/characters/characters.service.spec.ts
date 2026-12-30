@@ -27,6 +27,24 @@ const RECOVERY_ITEMS = [
   { Id: 57, Guid: 9, ItemEntry: 4306, Count: 1 },
 ];
 
+const JOINED_ROW = {
+  guid: 7,
+  name: 'First',
+  account: 2,
+  ip: '127.0.0.1',
+  race: 1,
+  class: 8,
+  gender: 1,
+  level: 80,
+  achievement: 6,
+  fight_id: 4,
+  member_id: 1,
+  team: 12,
+  damage: 100,
+  heal: 50,
+  kblows: 3,
+};
+
 const matches = (
   row: Record<string, unknown>,
   where: Record<string, unknown>,
@@ -39,6 +57,25 @@ const only = (
 ): Record<string, unknown> =>
   Object.fromEntries(select.map((key) => [key, row[key]]));
 
+// A query builder over a single joined row, which hands back only the selected aliases.
+const queryBuilderOf = (row: Record<string, unknown>) => {
+  let aliases: string[] = [];
+  const selected = () => only(row, aliases);
+  const builder = {
+    select: jest.fn((columns: string | string[]) => {
+      aliases = [columns].flat().map((column) => column.split(/ as /i).pop());
+      return builder;
+    }),
+    leftJoin: jest.fn(() => builder),
+    where: jest.fn(() => builder),
+    orderBy: jest.fn(() => builder),
+    limit: jest.fn(() => builder),
+    getRawMany: jest.fn(async () => [selected()]),
+    getRawOne: jest.fn(async () => selected()),
+  };
+  return builder;
+};
+
 describe('CharactersService', () => {
   let service: CharactersService;
   let recoveryItems: typeof RECOVERY_ITEMS;
@@ -48,6 +85,7 @@ describe('CharactersService', () => {
     delete: jest.Mock;
   };
   let soap: jest.SpyInstance;
+  let charactersDataSource: { query: jest.Mock };
 
   beforeEach(async () => {
     recoveryItems = RECOVERY_ITEMS.map((row) => ({ ...row }));
@@ -66,6 +104,7 @@ describe('CharactersService', () => {
         return { affected };
       }),
     };
+    charactersDataSource = { query: jest.fn() };
     const charactersRepository = {
       findOne: jest.fn(async ({ select, where }) => {
         const row = CHARACTERS.find((item) => matches(item, where));
@@ -84,20 +123,27 @@ describe('CharactersService', () => {
           provide: getRepositoryToken(RecoveryItem, CONNECTION),
           useValue: recoveryItemRepository,
         },
-        ...[
-          CharacterBanned,
-          Worldstates,
-          LogArenaFights,
-          LogArenaMemberstats,
-          CharacterAchievement,
-          CharacterAchievementProgress,
-        ].map((entity) => ({
-          provide: getRepositoryToken(entity, CONNECTION),
-          useValue: {},
-        })),
+        ...[CharacterBanned, Worldstates, CharacterAchievementProgress].map(
+          (entity) => ({
+            provide: getRepositoryToken(entity, CONNECTION),
+            useValue: {},
+          }),
+        ),
+        ...[LogArenaFights, LogArenaMemberstats, CharacterAchievement].map(
+          (entity) => ({
+            provide: getRepositoryToken(entity, CONNECTION),
+            useValue: { createQueryBuilder: () => queryBuilderOf(JOINED_ROW) },
+          }),
+        ),
         { provide: getDataSourceToken('authConnection'), useValue: {} },
-        { provide: getDataSourceToken(CONNECTION), useValue: {} },
-        { provide: DbcService, useValue: {} },
+        {
+          provide: getDataSourceToken(CONNECTION),
+          useValue: charactersDataSource,
+        },
+        {
+          provide: DbcService,
+          useValue: { getAchievementPoints: () => new Map([[6, 10]]) },
+        },
       ],
     }).compile();
 
@@ -175,6 +221,58 @@ describe('CharactersService', () => {
         results.filter((result) => result.status === 'fulfilled'),
       ).toHaveLength(1);
       expect(soap).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('public answers do not expose the account of a character', () => {
+    it('achievement ranking', async () => {
+      await service.refreshAchievementsSummary();
+
+      expect(service.getCharacterAchievements(1, 25).data).toEqual([
+        {
+          guid: 7,
+          achievement_points: 10,
+          name: 'First',
+          level: 80,
+          race: 1,
+          class: 8,
+          gender: 1,
+        },
+      ]);
+    });
+
+    it('arena fight stats', async () => {
+      const { memberStats } = await service.getLogArenaFightStats(4);
+
+      expect(memberStats).toEqual([
+        {
+          fight_id: 4,
+          member_id: 1,
+          name: 'First',
+          guid: 7,
+          team: 12,
+          damage: 100,
+          heal: 50,
+          kblows: 3,
+          race: 1,
+          gender: 1,
+          class: 8,
+          level: 80,
+        },
+      ]);
+    });
+
+    it('challenge modes leaderboard', async () => {
+      charactersDataSource.query.mockImplementation(async (sql: string) =>
+        sql.includes('COUNT(*)') ? [{ total: '0' }] : [],
+      );
+
+      await service.getChallengeModesLeaderboard({ challenge: 1 });
+
+      expect(charactersDataSource.query).toHaveBeenCalledTimes(2);
+      for (const [sql] of charactersDataSource.query.mock.calls) {
+        expect(sql).not.toMatch(/\baccount\b/i);
+      }
     });
   });
 });

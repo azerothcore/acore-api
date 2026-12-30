@@ -1,7 +1,6 @@
 export interface ChallengeModeCharacter {
   rank: number;
   guid: number;
-  account: number;
   name: string;
   race: number;
   class: number;
