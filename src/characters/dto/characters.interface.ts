@@ -10,7 +10,6 @@ export interface Paginated<T> {
 export interface CharacterAchievementSummary {
   guid: number;
   achievement_points: number;
-  account: number;
   name: string;
   level: number;
   race: number;

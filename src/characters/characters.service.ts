@@ -105,7 +105,6 @@ export class CharactersService implements OnModuleInit {
       .select([
         'cha.guid as guid',
         'cha.achievement as achievement',
-        'ch.account as account',
         'ch.name as name',
         'ch.level as level',
         'ch.race as race',
@@ -154,7 +153,6 @@ export class CharactersService implements OnModuleInit {
       .map(({ info, points }) => ({
         guid: info.guid,
         achievement_points: points,
-        account: info.account,
         name: info.name,
         level: info.level,
         race: info.race,
@@ -535,7 +533,6 @@ export class CharactersService implements OnModuleInit {
         'lam.name as name',
         'lam.guid as guid',
         'lam.team as team',
-        'lam.account as account',
         'lam.damage as damage',
         'lam.heal as heal',
         'lam.kblows as kblows',
@@ -913,7 +910,7 @@ export class CharactersService implements OnModuleInit {
     // played_time is NULL for characters that never levelled up; sorting those last
     // keeps them from outranking characters with a recorded time at the same level.
     const rankedSubQuery = `
-      SELECT cmc.guid, cmc.account, cmc.name, cmc.race, cmc.class, ${gender} AS gender,
+      SELECT cmc.guid, cmc.name, cmc.race, cmc.class, ${gender} AS gender,
              cmc.level, cmc.challenge, cmc.completed, cmc.dead, cmc.died_on,
              cmc.char_deleted, cmc.played_time, ${completedOn} AS completed_on,
              RANK() OVER (
