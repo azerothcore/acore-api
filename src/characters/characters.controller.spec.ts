@@ -106,8 +106,10 @@ describe('CharactersController', () => {
       'abc',
       '-1',
       '1.5',
+      '1e30',
       '10?from=abc',
       '10?from=-1',
+      '10?from=1e30',
       '10?name=a&name=b',
     ])('answers 400 to %s', async (path) => {
       await get(`battleground_deserters/${path}`).expect(400);
