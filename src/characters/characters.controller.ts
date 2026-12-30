@@ -22,6 +22,10 @@ import { BattlegroundDeserters } from './battleground_deserters.entity';
 import { CharacterArenaStats } from './character_arena_stats.entity';
 import { Characters } from './characters.entity';
 import { CharactersService } from './characters.service';
+import {
+  BattlegroundDesertersParamsDto,
+  BattlegroundDesertersQueryDto,
+} from './dto/battleground_deserters.dto';
 import { ChallengeModesLeaderboardQueryDto } from './dto/challenge_modes.dto';
 import {
   ChallengeModeCharacter,
@@ -136,19 +140,13 @@ export class CharactersController {
 
   /* battleground_deserters */
   @Get('/battleground_deserters/:count')
-  async battleground_deserters(@Param('count') count: number, @Query() query) {
-    let from = 0;
-    let where = '';
-
-    if (!!query['from']) {
-      from = query['from'];
-    }
-
-    if (!!query['name']) {
-      where = `UPPER(name) LIKE UPPER('%${query['name']}%')`;
-    }
-
-    return await this.charactersDataSource
+  async battleground_deserters(
+    @Param(new ValidationPipe({ transform: true }))
+    { count }: BattlegroundDesertersParamsDto,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    { from, name }: BattlegroundDesertersQueryDto,
+  ) {
+    const queryBuilder = this.charactersDataSource
       .getRepository(BattlegroundDeserters)
       .createQueryBuilder('battleground_deserters')
       .innerJoinAndSelect(
@@ -166,17 +164,23 @@ export class CharactersController {
         'c.class AS class',
         'c.gender AS gender',
       ])
-      .where(where)
       .orderBy({ 'battleground_deserters.datetime': 'DESC' })
       .offset(from)
-      .limit(count)
-      .getRawMany();
+      .limit(count);
+
+    if (name) {
+      queryBuilder.where('UPPER(name) LIKE UPPER(:name)', {
+        name: `%${name}%`,
+      });
+    }
+
+    return await queryBuilder.getRawMany();
   }
 
   /* Arena routes */
 
   @Get('/arena_team/id/:arenaTeamId')
-  async arena_team_id(@Param('arenaTeamId') arenaTeamId: number) {
+  async arena_team_id(@Param('arenaTeamId', ParseIntPipe) arenaTeamId: number) {
     return await this.charactersDataSource
       .getRepository(ArenaTeam)
       .createQueryBuilder('arena_team')
@@ -188,12 +192,12 @@ export class CharactersController {
         'c.class AS captainClass',
         'arena_team.*',
       ])
-      .where('arena_team.arenaTeamId = ' + arenaTeamId)
+      .where('arena_team.arenaTeamId = :arenaTeamId', { arenaTeamId })
       .getRawMany();
   }
 
   @Get('/arena_team/type/:type/')
-  async arena_team(@Param('type') type: number) {
+  async arena_team(@Param('type', ParseIntPipe) type: number) {
     return await this.charactersDataSource
       .getRepository(ArenaTeam)
       .createQueryBuilder('arena_team')
@@ -205,13 +209,15 @@ export class CharactersController {
         'c.class AS captainClass',
         'arena_team.*',
       ])
-      .where('arena_team.type = ' + type)
+      .where('arena_team.type = :type', { type })
       .orderBy({ 'arena_team.rating': 'DESC' })
       .getRawMany();
   }
 
   @Get('/arena_team_member/:arenaTeamId')
-  async arena_team_member(@Param('arenaTeamId') arenaTeamId: number) {
+  async arena_team_member(
+    @Param('arenaTeamId', ParseIntPipe) arenaTeamId: number,
+  ) {
     return await this.charactersDataSource
       .getRepository(ArenaTeamMember)
       .createQueryBuilder('arena_team_member')
@@ -241,7 +247,7 @@ export class CharactersController {
         'c.gender AS gender',
         'cas.matchmakerRating as matchmakerRating',
       ])
-      .where('at.arenaTeamId = ' + arenaTeamId)
+      .where('at.arenaTeamId = :arenaTeamId', { arenaTeamId })
       .getRawMany();
   }
 
